@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Solar System Observatory — Realistic 3D Simulator</title>
+    <link rel="stylesheet" href="/src/styles/main.css" />
+  </head>
+  <body>
+    <canvas id="scene-canvas"></canvas>
+    <canvas id="surface-canvas" class="hidden"></canvas>
+    <canvas id="galaxy-canvas" class="hidden"></canvas>
+
+    <!-- Atmospheric / visual FX overlay (flash, frost, heat shimmer, crush vignette) -->
+    <div id="fx-overlay"></div>
+
+    <!-- Floating planet labels rendered over 3D viewport -->
+    <div id="labels-layer"></div>
+
+    <!-- Top Observatory Header -->
+    <header id="top-bar" class="glass-panel">
+      <div class="brand">
+        <div class="brand-dot"></div>
+        <div>
+          <h1>Solar System Observatory</h1>
+          <p class="subtitle">Realistic 3D Orbital &amp; Surface Simulator</p>
+        </div>
+      </div>
+
+      <div class="top-controls">
+        <div class="segmented-control" role="group" aria-label="Scale Mode">
+          <button id="btn-scale-explore" class="seg-btn active" title="Enlarged planets and compact spacing for easy exploration">Explore Scale</button>
+          <button id="btn-scale-true" class="seg-btn" title="Accurate relative distances from the Sun (planets become tiny dots!)">True Distance</button>
+        </div>
+
+        <button id="btn-toggle-orbits" class="icon-btn active" title="Show/hide orbit paths">
+          <span class="btn-label">Orbits</span>
+        </button>
+        <button id="btn-toggle-labels" class="icon-btn active" title="Show/hide planet labels">
+          <span class="btn-label">Labels</span>
+        </button>
+        <button id="btn-toggle-audio" class="icon-btn" title="Toggle subtle procedural sound">
+          <span class="btn-label">Sound Off</span>
+        </button>
+        <button id="btn-open-galaxy" class="galaxy-launch-btn" title="Zoom out to the entire Milky Way Galaxy &amp; Sagittarius A* black hole">
+          Milky Way
+        </button>
+        <button id="btn-overview" class="primary-ghost-btn hidden" title="Return to Solar System overview (Esc)">
+          ← Overview
+        </button>
+      </div>
+    </header>
+
+    <!-- Right Scientific Dossier Panel (Orbit Inspection Mode) -->
+    <aside id="info-panel" class="glass-panel hidden">
+      <div class="panel-header">
+        <div>
+          <span id="info-type-badge" class="badge">Terrestrial Planet</span>
+          <h2 id="info-name">Earth</h2>
+          <p id="info-tagline" class="tagline">The pale blue dot — liquid water &amp; life.</p>
+        </div>
+        <button id="btn-close-info" class="close-btn" title="Close &amp; return to overview">×</button>
+      </div>
+
+      <div class="panel-cta-row">
+        <button id="btn-land" class="cta-btn">
+          <span id="btn-land-text">Land on Surface</span>
+        </button>
+        <button id="btn-cutaway" class="secondary-btn" title="Slice open the planet to see its interior layers">
+          Interior Cutaway
+        </button>
+      </div>
+
+      <!-- Kepler-22b hypothesis switcher (only visible for Kepler-22b) -->
+      <div id="kepler-hyp-box" class="hyp-box hidden">
+        <div class="section-label">Kepler-22b Mystery — Pick a Scientific Model</div>
+        <div class="segmented-control compact">
+          <button class="seg-btn active" data-hyp="ocean">Ocean World</button>
+          <button class="seg-btn" data-hyp="rocky">Rocky Super-Earth</button>
+          <button class="seg-btn" data-hyp="gas">Mini-Neptune</button>
+        </div>
+        <p id="kepler-hyp-desc" class="hyp-desc"></p>
+      </div>
+
+      <!-- Interior cutaway legend (visible when cutaway is active) -->
+      <div id="cutaway-legend" class="cutaway-legend hidden">
+        <div class="section-label">Internal Structure</div>
+        <div id="cutaway-layers-list"></div>
+      </div>
+
+      <div class="stats-grid" id="info-stats"></div>
+
+      <div class="panel-section">
+        <div class="section-label">Atmosphere Composition</div>
+        <div id="info-atmo-bar" class="atmo-bar"></div>
+        <div id="info-atmo-legend" class="atmo-legend"></div>
+      </div>
+
+      <div class="panel-section">
+        <div class="section-label">What Standing There Feels Like</div>
+        <p id="info-surface-note" class="prose-note"></p>
+        <div id="info-weight-calc" class="weight-calc"></div>
+      </div>
+
+      <div class="panel-section reality-box">
+        <div class="section-label">Scientists' Reality Check</div>
+        <p id="info-reality-note" class="prose-note"></p>
+      </div>
+
+      <div id="info-moons-section" class="panel-section hidden">
+        <div class="section-label">Notable Moons (Click to Visit)</div>
+        <div id="info-moons-list" class="moon-chips"></div>
+      </div>
+    </aside>
+
+    <!-- Bottom Time & Navigation Dock (Space Mode) -->
+    <div id="bottom-dock" class="glass-panel">
+      <div class="time-controls">
+        <button id="btn-play-pause" class="circle-btn" title="Play / Pause simulation">❚❚</button>
+        <div class="speed-group">
+          <span class="micro-label" id="sim-date-display">2026 Dec 25</span>
+          <div class="speed-slider-row">
+            <span class="micro-label">Speed</span>
+            <input type="range" id="speed-slider" min="0" max="100" value="44" />
+            <span class="micro-label mono" id="speed-label">10 d/s</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="dock-divider"></div>
+
+      <nav id="planet-rail" aria-label="Select celestial body"></nav>
+    </div>
+
+    <!-- Subtle hint in Space Mode -->
+    <div id="space-hint">Scroll to zoom • Drag to rotate • Click any world • Space to pause</div>
+
+    <!-- Surface / Descent Full-Screen HUD -->
+    <div id="surface-hud" class="hidden">
+      <div class="surface-top glass-panel">
+        <div class="surface-title-block">
+          <span id="surface-mode-badge" class="badge">Surface Explorer</span>
+          <h2 id="surface-title">Mars — Jezero Crater</h2>
+          <p id="surface-subtitle" class="tagline"></p>
+        </div>
+        <div class="surface-top-actions">
+          <div class="segmented-control" role="group" aria-label="Camera Mode">
+            <button id="btn-cam-third" class="seg-btn active" title="See your astronaut standing on the planet">Astronaut View</button>
+            <button id="btn-cam-first" class="seg-btn" title="Look out from inside the helmet">Helmet View</button>
+          </div>
+          <button id="btn-surface-day" class="seg-btn active">Day</button>
+          <button id="btn-surface-sunset" class="seg-btn">Sunset</button>
+          <button id="btn-surface-night" class="seg-btn">Night</button>
+          <button id="btn-exit-surface" class="primary-ghost-btn">↑ Return to Orbit</button>
+        </div>
+      </div>
+
+      <!-- Telemetry Left Card -->
+      <div id="surface-telemetry" class="glass-panel surface-telemetry">
+        <div class="section-label">Live Environment Telemetry</div>
+        <div class="telemetry-grid">
+          <div class="tele-item">
+            <span class="tele-label" id="tele-alt-label">Elevation</span>
+            <span class="tele-val mono" id="tele-alt">0 m</span>
+          </div>
+          <div class="tele-item">
+            <span class="tele-label">Gravity</span>
+            <span class="tele-val mono" id="tele-grav">1.00 g</span>
+          </div>
+          <div class="tele-item">
+            <span class="tele-label">Temperature</span>
+            <span class="tele-val mono" id="tele-temp">15 °C</span>
+          </div>
+          <div class="tele-item">
+            <span class="tele-label">Pressure</span>
+            <span class="tele-val mono" id="tele-press">1.00 bar</span>
+          </div>
+          <div class="tele-item">
+            <span class="tele-label">Wind Speed</span>
+            <span class="tele-val mono" id="tele-wind">12 km/h</span>
+          </div>
+          <div class="tele-item">
+            <span class="tele-label">Sun Size</span>
+            <span class="tele-val mono" id="tele-sun">1.0× Earth</span>
+          </div>
+        </div>
+
+        <div id="phase-box" class="phase-box hidden">
+          <div class="phase-row">
+            <span class="tele-label">Surrounding Matter</span>
+            <span id="tele-phase" class="phase-pill">Gas</span>
+          </div>
+          <div class="phase-row">
+            <span class="tele-label">Ambient Density</span>
+            <span id="tele-density" class="mono small-val">0.16 kg/m³</span>
+          </div>
+          <div class="phase-row">
+            <span class="tele-label">Hull Integrity</span>
+            <span id="tele-hull-pct" class="mono small-val">100%</span>
+          </div>
+          <div class="hull-bar-bg">
+            <div id="tele-hull-bar" class="hull-bar-fill"></div>
+          </div>
+        </div>
+
+        <div class="survival-box">
+          <span class="tele-label">Without a Spacesuit / Probe</span>
+          <p id="surface-survival-text"></p>
+        </div>
+      </div>
+
+      <!-- Layer Milestone Toast (Gas Giant Descent) -->
+      <div id="descent-toast" class="glass-panel hidden">
+        <div class="section-label" id="toast-depth-tag">0 km</div>
+        <h3 id="toast-title">Ammonia Ice Cloud Tops</h3>
+        <p id="toast-body"></p>
+      </div>
+
+      <!-- Vertical Depth Scrubber for Gas/Ice Giants -->
+      <div id="depth-scrubber-panel" class="glass-panel hidden">
+        <div class="scrubber-header">
+          <span class="micro-label">CLOUDS</span>
+        </div>
+        <div class="scrubber-track-wrap">
+          <div id="scrubber-markers"></div>
+          <input type="range" id="depth-slider" min="0" max="1000" value="0" />
+        </div>
+        <div class="scrubber-footer">
+          <span class="micro-label">CORE</span>
+        </div>
+      </div>
+
+      <!-- Bottom Surface Action Bar -->
+      <div id="surface-controls" class="glass-panel">
+        <!-- Solid surface controls -->
+        <div id="solid-controls" class="surface-ctrl-row">
+          <button id="btn-jump" class="cta-btn">Jump! (Test Gravity)</button>
+          <div class="jump-readout">
+            <span class="tele-label">Estimated Jump Height (vs 0.52m on Earth)</span>
+            <span id="jump-result" class="mono">—</span>
+          </div>
+          <div class="controls-hint">Drag to orbit • Scroll to zoom • W/A/S/D to walk • Space to jump</div>
+        </div>
+
+        <!-- Gas giant descent controls -->
+        <div id="gas-controls" class="surface-ctrl-row hidden">
+          <button id="btn-drop-probe" class="cta-btn">Drop Into Planet!</button>
+          <button id="btn-reset-drop" class="secondary-btn">Reset to Cloud Tops</button>
+          <div class="jump-readout">
+            <span class="tele-label">Vertical Speed / Status</span>
+            <span id="drop-status" class="mono">Hovering on parachute</span>
+          </div>
+          <div class="controls-hint">Drag to orbit astronaut • Scroll to zoom • Click depth layers on right</div>
+        </div>
+      </div>
+
+      <!-- Reticle / Horizon marker -->
+      <div id="surface-reticle"></div>
+    </div>
+
+    <!-- True distance banner -->
+    <div id="true-scale-banner" class="glass-panel hidden">
+      <strong>True Relative Distances Active:</strong> Planets are separated accurately relative to the Sun's diameter — scroll out far to see Neptune! Click any name in the bottom dock to jump directly there.
+    </div>
+
+    <!-- ==================== MILKY WAY GALAXY HUD ==================== -->
+    <div id="galaxy-hud" class="hidden">
+      <div class="surface-top glass-panel">
+        <div class="surface-title-block">
+          <span id="galaxy-badge" class="badge exo">Barred Spiral Galaxy • 105,700 Light-Years</span>
+          <h2 id="galaxy-title">Milky Way Galaxy</h2>
+          <p id="galaxy-subtitle" class="tagline">100–400 billion stars rotating around Sagittarius A* supermassive black hole</p>
+        </div>
+        <div class="surface-top-actions">
+          <div class="segmented-control" role="group" aria-label="Galaxy View Mode">
+            <button id="btn-gal-full" class="seg-btn active">Full Galaxy</button>
+            <button id="btn-gal-edge" class="seg-btn">Edge-On</button>
+            <button id="btn-gal-bh" class="seg-btn">Black Hole (Sgr A*)</button>
+            <button id="btn-gal-helical" class="seg-btn">Sun &amp; Earth Helix</button>
+          </div>
+          <button id="btn-exit-galaxy" class="primary-ghost-btn">← Solar System</button>
+        </div>
+      </div>
+
+      <div class="glass-panel galaxy-info-card">
+        <div class="section-label" id="gal-card-label">Galactic Motion Telemetry</div>
+        <div class="telemetry-grid">
+          <div class="tele-item">
+            <span class="tele-label">Sun Speed (Galaxy)</span>
+            <span class="tele-val mono">828,000 km/h</span>
+          </div>
+          <div class="tele-item">
+            <span class="tele-label">Earth Speed (Sun)</span>
+            <span class="tele-val mono">107,000 km/h</span>
+          </div>
+          <div class="tele-item">
+            <span class="tele-label">From Sgr A*</span>
+            <span class="tele-val mono">26,670 ly</span>
+          </div>
+          <div class="tele-item">
+            <span class="tele-label">1 Galactic Year</span>
+            <span class="tele-val mono">~230M yrs</span>
+          </div>
+          <div class="tele-item">
+            <span class="tele-label">Ecliptic Tilt</span>
+            <span class="tele-val mono">~60°</span>
+          </div>
+          <div class="tele-item">
+            <span class="tele-label">Plane Bobbing</span>
+            <span class="tele-val mono" id="gal-bob-val">0 ly</span>
+          </div>
+        </div>
+        <p id="gal-story-text" class="prose-note galaxy-story"></p>
+        <div class="weight-calc" id="gal-fun-fact">
+          <strong>Mind-Blowing Fact:</strong> Earth is 4.5 billion years old — that means it has only completed <strong>~20 Galactic Years</strong> around the Milky Way! Last time we were at this exact spot, early dinosaurs were roaming Earth.
+        </div>
+      </div>
+
+      <div id="galaxy-controls" class="glass-panel">
+        <button id="btn-gal-play" class="circle-btn" title="Play / Pause galaxy rotation">❚❚</button>
+        <div class="speed-group">
+          <span class="micro-label mono" id="gal-time-display">0.0 Myr • 0.00 Galactic Years</span>
+          <div class="speed-slider-row">
+            <span class="micro-label">Speed</span>
+            <input type="range" id="gal-speed-slider" min="0" max="100" value="40" />
+            <span class="micro-label mono" id="gal-speed-label">14 Myr/s</span>
+          </div>
+        </div>
+        <div class="dock-divider"></div>
+        <div class="controls-hint">Drag to orbit • Scroll to zoom • Try “Black Hole” &amp; “Sun &amp; Earth Helix”!</div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
